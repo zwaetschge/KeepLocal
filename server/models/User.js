@@ -203,19 +203,14 @@ userSchema.index(
 );
 
 // Passwort vor dem Speichern hashen
-userSchema.pre('save', async function(next) {
+userSchema.pre('save', async function() {
   // Skip hashing for OAuth users without a password
   if (!this.password || !this.isModified('password')) {
-    return next();
+    return;
   }
 
-  try {
-    const salt = await bcrypt.genSalt(10);
-    this.password = await bcrypt.hash(this.password, salt);
-    next();
-  } catch (error) {
-    next(error);
-  }
+  const salt = await bcrypt.genSalt(10);
+  this.password = await bcrypt.hash(this.password, salt);
 });
 
 // Methode zum Passwort-Vergleich

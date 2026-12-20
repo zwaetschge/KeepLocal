@@ -251,13 +251,12 @@ noteSchema.index(
 ); // Papierkorb: automatische Endlöschung nach 30 Tagen (+1 Tag Backstop)
 
 // Validation: Ensure either content or todo items exist
-noteSchema.pre('save', function(next) {
+noteSchema.pre('save', function() {
   const { hasNoteSubstance } = require('../utils/noteSubstance');
   if (!hasNoteSubstance(this)) {
-    return next(new Error(this.isTodoList
-      ? 'Todo-Liste muss mindestens ein Element enthalten' : 'Inhalt ist erforderlich'));
+    throw new Error(this.isTodoList
+      ? 'Todo-Liste muss mindestens ein Element enthalten' : 'Inhalt ist erforderlich');
   }
-  next();
 });
 
 noteSchema.post('findOneAndDelete',async function(note){if(note?._id)await require('./NoteOrganization').deleteMany({noteId:note._id});});

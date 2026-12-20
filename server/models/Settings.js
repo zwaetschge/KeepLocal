@@ -17,9 +17,8 @@ const settingsSchema = new mongoose.Schema({
 });
 
 // Update timestamp on save
-settingsSchema.pre('save', function(next) {
+settingsSchema.pre('save', function() {
   this.updatedAt = Date.now();
-  next();
 });
 
 const Settings = mongoose.model('Settings', settingsSchema);
