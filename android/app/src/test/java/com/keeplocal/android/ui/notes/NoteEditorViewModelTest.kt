@@ -6,6 +6,7 @@ import app.cash.turbine.test
 import com.keeplocal.android.data.local.NoteDraftStore
 import com.keeplocal.android.data.local.SettingsDataStore
 import com.keeplocal.android.domain.model.Note
+import com.keeplocal.android.domain.model.TextMark
 import com.keeplocal.android.domain.model.NoteColor
 import com.keeplocal.android.domain.model.NoteImage
 import com.keeplocal.android.domain.model.NoteTreeNode
@@ -458,6 +459,20 @@ class NoteEditorViewModelTest {
 
         assertNotNull(viewModel.uiState.value.mediaHint)
     }
+    @Test
+    fun `raw edits in Find shift rich ranges and drop deleted marks`() = runTest {
+        val vm = createViewModel()
+        vm.updateContent("a word")
+        val mark = TextMark("bold", 2, 6)
+        vm.setFeatures(vm.uiState.value.features.copy(format = "rich", marks = listOf(mark)))
+        vm.updateContent("xxa word")
+        assertEquals(listOf(TextMark("bold", 4, 8)), vm.uiState.value.features.marks)
+        vm.updateContent("a word")
+        assertEquals(listOf(mark), vm.uiState.value.features.marks)
+        vm.updateContent("a ")
+        assertTrue(vm.uiState.value.features.marks.isEmpty())
+    }
+
     @Test
     fun `archive saves latest content before toggling persisted note`() = runTest {
         coEvery { createNoteUseCase(any()) } returns Result.Success(testNote)

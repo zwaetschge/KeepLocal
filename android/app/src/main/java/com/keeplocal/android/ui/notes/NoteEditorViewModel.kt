@@ -441,7 +441,17 @@ class NoteEditorViewModel @Inject constructor(
     }
 
     fun updateContent(content: String) {
-        _uiState.update { it.copy(content = content, hasChanges = true, mediaHint = null) }
+        // Find uses the plain editor even for rich notes. Keep text and
+        // ranges in the same state transition for consecutive keystrokes.
+        _uiState.update { state ->
+            val features = state.features
+            val next = if (features.format == "rich" && features.marks.isNotEmpty()) {
+                features.copy(marks = com.keeplocal.android.ui.components.shiftTextMarks(
+                    features.marks, state.content, content
+                ))
+            } else features
+            state.copy(content = content, features = next, hasChanges = true, mediaHint = null)
+        }
         // Debounced link preview detection
         if (!_uiState.value.isTodoList) {
             linkPreviewJob?.cancel()

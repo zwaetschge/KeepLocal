@@ -472,34 +472,38 @@ class NoteRepositoryImpl @Inject constructor(
     }
 
     override suspend fun toggleArchive(id: String): Result<Note> {
+        // UPDATE reads its payload from this Room row. An older server copy
+        // would silently replace the edit if we archived ahead of the queue.
+        if (pendingOperationDao.getCountForNote(id) > 0) {
+            return queueArchive(id, java.io.FileNotFoundException(id))
+        }
         return try {
             val response = api.toggleArchive(id)
             if (response.isSuccessful) {
                 val dto = response.body() ?: throw Exception("Failed to toggle archive")
                 val note = dto.toDomain()
-                noteDao.insertNote(note.toEntity().copy(baseUpdatedAt = dto.updatedAt))
+                // Also protect edits queued while the HTTP request was running.
+                noteDao.insertNotesSkippingPending(listOf(note.toEntity().copy(baseUpdatedAt = dto.updatedAt)))
                 Result.Success(note)
             } else {
                 throw Exception(errorMessage("Archiving note", response.code()))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            val cached = noteDao.getNoteById(id)
-            if (cached != null) {
-                val toggled = cached.copy(isArchived = !cached.isArchived)
-                noteDao.insertNote(toggled)
-                pendingOperationDao.insert(
-                    PendingOperationEntity(
-                        operationType = OperationType.TOGGLE_ARCHIVE,
-                        noteId = id,
-                        payloadJson = ""
-                    )
-                )
-                syncManager.onPendingOperationQueued()
-                Result.Success(toggled.entityToDomain())
-            } else {
-                Result.Error(exceptionMessage(e))
-            }
+            queueArchive(id, e)
         }
+    }
+
+    private suspend fun queueArchive(id: String, cause: Exception): Result<Note> {
+        val cached = noteDao.getNoteById(id) ?: return Result.Error(exceptionMessage(cause))
+        val toggled = cached.copy(isArchived = !cached.isArchived)
+        noteDao.insertNote(toggled)
+        pendingOperationDao.insert(
+            PendingOperationEntity(operationType = OperationType.TOGGLE_ARCHIVE, noteId = id, payloadJson = "")
+        )
+        syncManager.onPendingOperationQueued()
+        return Result.Success(toggled.entityToDomain())
     }
 
     override suspend fun shareNote(noteId: String, userId: String): Result<Unit> = Result.catching {

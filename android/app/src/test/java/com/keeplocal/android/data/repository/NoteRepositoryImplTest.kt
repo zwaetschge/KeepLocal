@@ -83,6 +83,20 @@ class NoteRepositoryImplTest {
         pendingDao.insert(PendingOperationEntity(operationType = type, noteId = noteId, payloadJson = ""))
     }
 
+    @Test
+    fun `archive queues behind an unsynced edit without replacing its content`() = runTest {
+        noteDao.insertNote(entity("n").copy(content = "local change"))
+        enqueue(OperationType.UPDATE, "n")
+        coEvery { api.toggleArchive("n") } returns Response.success(dto("n", "old server copy"))
+
+        assertTrue(repository.toggleArchive("n").isSuccess)
+
+        io.mockk.coVerify(exactly = 0) { api.toggleArchive("n") }
+        assertEquals("local change", noteDao.getNoteById("n")?.content)
+        assertEquals(true, noteDao.getNoteById("n")?.isArchived)
+        assertEquals(listOf(OperationType.UPDATE, OperationType.TOGGLE_ARCHIVE), pendingDao.ops.map { it.operationType })
+    }
+
     private fun serverReturns(vararg notes: NoteDto) {
         coEvery { api.getNotes(any(), any(), any(), any(), any(), any(), any()) } returns
             Response.success(NotesResponseDto(notes = notes.toList(), pages = 1))

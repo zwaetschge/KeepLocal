@@ -147,6 +147,12 @@ class SyncManager @Inject constructor(
             for (op in operations) {
                 if (authRequired) break // every further call would bounce off the expired session
                 val noteId = idRewrites[op.noteId] ?: op.noteId
+                // A failed/poisoned edit still owns the cached content. Defer
+                // the archive without consuming its retry budget.
+                if (op.operationType == OperationType.TOGGLE_ARCHIVE &&
+                    (pendingOperationDao.getCountForNoteAndType(noteId, OperationType.UPDATE) > 0 ||
+                        pendingOperationDao.getCountForNoteAndType(noteId, OperationType.CREATE) > 0)
+                ) continue
                 try {
                     when (syncOne(op, noteId, idRewrites, conflicts)) {
                         OpOutcome.SYNCED -> {
