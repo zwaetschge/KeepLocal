@@ -52,15 +52,15 @@ WORKDIR /install
 # requirements.txt alone, so an ai/ source change no longer rebuilds the
 # 469-MB pip layer (worst case under QEMU for two architectures).
 COPY ai/requirements.txt ./
-# pip layout trap (reproduced in ubuntu:22.04): Debian/Ubuntu patch the
-# install scheme to "posix_local", so --prefix=/install does NOT create
-# /install/lib/python3.10/site-packages — the payload lands under
-# /install/local/, replicating the /usr/local tree (lib/python3.10/dist-packages
-# + bin). The runtime stage therefore copies /install/local -> /usr/local, and
-# the test -d below fails HERE in the builder if a future pip ever changes the
-# scheme again, instead of at the Whisper preload or on a device.
+# Stage the runtime tree explicitly. The prefix layout differs between
+# distro and upstream pip. An empty root also keeps system packages out.
 RUN pip3 install --no-cache-dir --upgrade pip setuptools wheel \
-    && pip3 install --no-cache-dir --prefix=/install -r requirements.txt \
+    && pip3 install --no-cache-dir --ignore-installed --root=/stage --prefix=/usr/local -r requirements.txt \
+    && mkdir -p /install/local/lib/python3.10 \
+    && site="$(find /stage -type d \( -name site-packages -o -name dist-packages \) -path '*/lib/python3.10/*' -print -quit)" \
+    && test -n "$site" \
+    && mv "${site%/lib/python3.10/*}/bin" /install/local/bin \
+    && mv "$site" /install/local/lib/python3.10/dist-packages \
     && test -d /install/local/lib/python3.10/dist-packages \
     && test -x /install/local/bin/gunicorn
 

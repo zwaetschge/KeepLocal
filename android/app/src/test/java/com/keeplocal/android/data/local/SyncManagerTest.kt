@@ -82,6 +82,24 @@ class SyncManagerTest {
         pendingDao.insert(PendingOperationEntity(operationType = type, noteId = noteId, payloadJson = ""))
     }
 
+    @Test
+    fun `archive waits for failed update and replays after successful retry`() = runTest {
+        noteDao.insertNote(entity("n", title = "edited").copy(isArchived = true))
+        enqueue(OperationType.UPDATE, "n")
+        enqueue(OperationType.TOGGLE_ARCHIVE, "n")
+        coEvery { api.updateNote("n", any()) } returnsMany listOf(
+            errorResponse(503), Response.success(dto("n", "edited"))
+        )
+        coEvery { api.toggleArchive("n") } returns Response.success(dto("n", "edited").copy(isArchived = true))
+        syncManager.syncPendingOperations()
+        coVerify(exactly = 0) { api.toggleArchive("n") }
+        assertEquals(2, pendingDao.ops.size)
+        assertEquals("edited", noteDao.notes["n"]?.title)
+        assertEquals(2, syncManager.syncPendingOperations().synced)
+        assertTrue(pendingDao.ops.isEmpty())
+        assertEquals(true, noteDao.notes["n"]?.isArchived)
+    }
+
     // --- (a) CREATE + TOGGLE_PIN offline -> id rewrite ----------------
 
     @Test

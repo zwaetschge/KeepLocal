@@ -2394,7 +2394,8 @@ async function applyTagOperation({ userId, action, from, to, personal = false })
         tags: { $filter: { input: '$tags', cond: { $not: [{ $in: [{ $toLower: '$$this' }, sources] }] } } },
         updatedAt: editedAt,
         lastEditedBy: userId
-      } }]
+      } }],
+      { updatePipeline: true }
     );
     return { action, modified: result.modifiedCount };
   }
@@ -2410,7 +2411,8 @@ async function applyTagOperation({ userId, action, from, to, personal = false })
       ] },
       updatedAt: editedAt,
       lastEditedBy: userId
-    } }]
+    } }],
+    { updatePipeline: true }
   );
   return { action, modified: result.modifiedCount };
 }
@@ -2437,7 +2439,7 @@ async function togglePinNote(noteId, userId, personal = false) {
   const note = await Note.findOneAndUpdate(
     noteEditQuery(noteId, userId),
     [{ $set: { isPinned: { $not: ['$isPinned'] }, lastEditedBy } }],
-    { new: true, projection: { revisions: 0 } }
+    { updatePipeline: true, new: true, projection: { revisions: 0 } }
   );
 
   if (!note) {
@@ -2472,7 +2474,7 @@ async function toggleArchiveNote(noteId, userId, personal = false) {
       deletedAt: null
     },
     [{ $set: { isArchived: { $not: ['$isArchived'] }, lastEditedBy } }],
-    { new: true, projection: { revisions: 0 } }
+    { updatePipeline: true, new: true, projection: { revisions: 0 } }
   );
 
   if (!note) {
